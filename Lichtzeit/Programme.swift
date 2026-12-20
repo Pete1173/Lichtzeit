@@ -97,6 +97,7 @@ extension ProgrammSchritt {
 
 struct Programm: Codable, Identifiable, Equatable {
     var name: String
+    var klang: Int? = nil                  // NEU: Klangwelt 0–3, nil = keine Musik
     var schritte: [ProgrammSchritt]
     var id: String { name }
     var gesamt: Double { schritte.reduce(0) { $0 + max(0, $1.dauer) } }
@@ -117,19 +118,19 @@ enum ProgrammKatalog {
     }
 
     static let eingebaut: [Programm] = [
-        Programm(name: "Sanfte Ankunft", schritte: [
+        Programm(name: "Sanfte Ankunft", klang: 0, schritte: [
             ProgrammSchritt(dauer: 120, quelle: "display", verlauf: "atem",  muster: "spirale", staerke: 0.6),
             ProgrammSchritt(dauer: 240, quelle: "led",     verlauf: "atem",  flimmern: true,  hz: 6,  staerke: 0.5, max: 0.4),
             ProgrammSchritt(dauer: 120, quelle: "display", verlauf: "ruhe",  muster: "gitter", staerke: 0.5),
             ProgrammSchritt(dauer: 90,  quelle: "led",     verlauf: "abend", flimmern: false, staerke: 0.4, max: 0.3),
         ]),
-        Programm(name: "Alpha-Reise", schritte: [
+        Programm(name: "Alpha-Reise", klang: 1, schritte: [
             ProgrammSchritt(dauer: 90,  quelle: "display", verlauf: "atem",  muster: "wandel", staerke: 0.6),
             ProgrammSchritt(dauer: 240, quelle: "led",     verlauf: "atem",  flimmern: true,  hz: 8,  staerke: 0.6, max: 0.5),
             ProgrammSchritt(dauer: 240, quelle: "led",     verlauf: "ruhe",  flimmern: true,  hz: 10, staerke: 0.7, max: 0.6),
             ProgrammSchritt(dauer: 150, quelle: "led",     verlauf: "see",   flimmern: false, staerke: 0.5, max: 0.4),
         ]),
-        Programm(name: "Abendklang", schritte: [
+        Programm(name: "Abendklang", klang: 2, schritte: [
             ProgrammSchritt(dauer: 120, quelle: "display", verlauf: "ruhe",  muster: "spirale", staerke: 0.5),
             ProgrammSchritt(dauer: 180, quelle: "led",     verlauf: "atem",  flimmern: false, staerke: 0.4, max: 0.35),
             ProgrammSchritt(dauer: 180, quelle: "display", verlauf: "see",   muster: "gitter", staerke: 0.45),
@@ -165,6 +166,52 @@ enum ProgrammLaufwerk {
 
 // MARK: - Ansicht
 
+final class Klangspieler: ObservableObject {
+    @Published private(set) var spielt = false
+    private var player: AVAudioPlayer?
+
+    func start(_ index: Int, lautstaerke: Float) {
+        let idx = min(3, max(0, index))
+        guard let url = Bundle.main.url(forResource: "klang\(idx)", withExtension: "m4a") else { return }
+        stopSofort()
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default)
+            try session.setActive(true)
+            let p = try AVAudioPlayer(contentsOf: url)
+            p.numberOfLoops = -1
+            p.volume = 0
+            p.prepareToPlay()
+            p.play()
+            p.setVolume(min(1, max(0, lautstaerke)), fadeDuration: 1.5)
+            player = p
+            spielt = true
+        } catch {
+            spielt = false
+        }
+    }
+
+    func stop(fade: TimeInterval = 0.8) {
+        guard let p = player else { spielt = false; return }
+        spielt = false
+        player = nil
+        p.setVolume(0, fadeDuration: fade)
+        DispatchQueue.main.asyncAfter(deadline: .now() + fade + 0.05) { p.stop() }
+    }
+
+    func stopSofort() {
+        player?.stop()
+        player = nil
+        spielt = false
+    }
+
+    func setVolume(_ v: Float) {
+        player?.setVolume(min(1, max(0, v)), fadeDuration: 0.15)
+    }
+
+    deinit { stopSofort() }
+}
+
 struct ProgrammDirekt: View {
     @Environment(\.dismiss) private var zu
     @Environment(\.scenePhase) private var phase
@@ -172,6 +219,7 @@ struct ProgrammDirekt: View {
 
     private let programme = ProgrammKatalog.laden()
     @StateObject private var flacker = Flackersteuerung(Ruecklicht())
+    @StateObject private var musik = Klangspieler()
 
     @State private var auswahl = 0
     @State private var t = 0.0
@@ -180,6 +228,7 @@ struct ProgrammDirekt: View {
     @State private var timer: Timer?
     @State private var vorherWach: Bool?
     @State private var warnung = false
+    @State private var musikLaut = 0.6
 
     @State private var aktuelleWahl: Lichtwahl? = nil
     @State private var aktuelleSek = 0.0
@@ -195,7 +244,7 @@ struct ProgrammDirekt: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Text("Programme").font(buchTitel)
-                    Text("Vordefinierte Abläufe steuern Display und LED über die Zeit. Alle Werte bleiben innerhalb der Schutzgrenzen: 4–12 Hz und das gewählte LED-Limit.")
+                    Text("Vordefinierte Abläufe steuern Display, LED und Klangwelt über die Zeit. Alle Lichtwerte bleiben innerhalb der Schutzgrenzen: 4–12 Hz und das gewählte LED-Limit.")
                         .font(.footnote).foregroundStyle(nebel).fixedSize(horizontal: false, vertical: true)
 
                     HStack {
@@ -249,6 +298,23 @@ struct ProgrammDirekt: View {
                             .font(.footnote.monospacedDigit()).foregroundStyle(nebel)
                     }
 
+                    if let k = programm.klang {
+                        VStack(alignment: .leading, spacing: 9) {
+                            HStack {
+                                Image(systemName: "music.note").foregroundStyle(jade)
+                                Text("Klangwelt").font(.headline)
+                                Spacer()
+                                Text(klangName(k)).font(.subheadline).foregroundStyle(nebel)
+                            }
+                            HStack(spacing: 9) {
+                                Image(systemName: "speaker.fill").foregroundStyle(nebel)
+                                Slider(value: $musikLaut, in: 0...1)
+                                    .onChange(of: musikLaut) { _, v in musik.setVolume(Float(v)) }
+                                Image(systemName: "speaker.wave.3.fill").foregroundStyle(nebel)
+                            }
+                        }.flaeche()
+                    }
+
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Sicherheit").font(.headline)
                         Text("Programme können LED-Flimmern enthalten. Flackerlicht kann bei photosensibler Epilepsie Anfälle auslösen – auch ohne bekannte Diagnose. Nicht nutzen bei Epilepsie, Lichtempfindlichkeit oder lichtbedingter Migräne. LED nur bei geschlossenen Augen, mit Abstand, nie auf andere Personen. Bei Unwohlsein sofort Stopp. Kein Medizinprodukt.")
@@ -284,6 +350,10 @@ struct ProgrammDirekt: View {
         }
     }
 
+    private func klangName(_ k: Int) -> String {
+        klaenge.indices.contains(k) ? klaenge[k] : "Klang \(k + 1)"
+    }
+
     private func schrittText(_ s: ProgrammSchritt) -> String {
         let lw = s.lichtwahl()
         if lw.quelle == .led {
@@ -302,6 +372,9 @@ struct ProgrammDirekt: View {
         vorherWach = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
         t = 0.0; fertig = false; laeuft = true
+        if let k = programm.klang {
+            musik.start(k, lautstaerke: Float(musikLaut))
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in tick() }
     }
 
@@ -313,7 +386,7 @@ struct ProgrammDirekt: View {
         guard let z = ProgrammLaufwerk.zustand(programm: p, bei: t) else { return }
         let wahl = z.wahl
         aktuelleQuelle = wahl.quelle
-        let hell = wahl.wert(z.lokalT, z.dauer)   // Hüllkurve × Stärke, 0…1
+        let hell = wahl.wert(z.lokalT, z.dauer)
         if wahl.quelle == .led {
             aktuelleWahl = nil
             aktuelleHell = hell
@@ -335,6 +408,7 @@ struct ProgrammDirekt: View {
     private func stop() {
         timer?.invalidate(); timer = nil
         flacker.stop()
+        musik.stop(fade: 0.8)
         laeuft = false
         aktuelleWahl = nil
         if let w = vorherWach { UIApplication.shared.isIdleTimerDisabled = w; vorherWach = nil }
