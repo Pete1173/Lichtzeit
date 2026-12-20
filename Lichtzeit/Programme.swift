@@ -90,9 +90,9 @@ extension ProgrammSchritt {
         }
         return lw
     }
-    static func clampHz(_ x: Double) -> Double { min(Flackersteuerung.maxHz, max(Flackersteuerung.minHz, x)) }
-    static func clampMax(_ x: Double) -> Double { min(Flackersteuerung.maxPegelLimit, max(Flackersteuerung.minPegel, x)) }
-    static func clamp01(_ x: Double) -> Double { min(1, max(0, x)) }
+    static func clampHz(_ x: Double) -> Double { Swift.min(Flackersteuerung.maxHz, Swift.max(Flackersteuerung.minHz, x)) }
+    static func clampMax(_ x: Double) -> Double { Swift.min(Flackersteuerung.maxPegelLimit, Swift.max(Flackersteuerung.minPegel, x)) }
+    static func clamp01(_ x: Double) -> Double { Swift.min(1, Swift.max(0, x)) }
 }
 
 struct Programm: Codable, Identifiable, Equatable {
