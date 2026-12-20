@@ -16,7 +16,7 @@ final class Flackersteuerung: ObservableObject {
 
     @Published private(set) var laeuft = false
     @Published var hinweis: String?
-    @Published var maxPegel: Double = 0.5   // Standard: 50 %
+    @Published var maxPegel: Double = 0.5   // einstellbares LED-Limit, Standard 50 %
 
     private let lampe: Lampe
     private var link: CADisplayLink?
@@ -25,6 +25,7 @@ final class Flackersteuerung: ObservableObject {
     private var letztesSetzen = 0.0
     private var freq = 8.0
     private var amp = 0.0
+    private var stetig: Double? = nil        // nil = flimmern, sonst Dauerlicht-Pegel
     var fehler: (() -> Void)?
 
     init(_ lampe: Lampe) { self.lampe = lampe }
@@ -32,7 +33,23 @@ final class Flackersteuerung: ObservableObject {
     func starte(hz: Double, amplitude: Double) {
         freq = min(Self.maxHz, max(Self.minHz, hz))
         amp = min(1, max(0, amplitude))
+        stetig = nil
         maxPegel = min(Self.maxPegelLimit, max(Self.minPegel, maxPegel))
+        gemeinsameStart()
+    }
+
+    func setzeStetig(_ level: Double) {
+        stetig = min(1, max(0, level))
+        maxPegel = min(Self.maxPegelLimit, max(Self.minPegel, maxPegel))
+        gemeinsameStart()
+    }
+
+    func aktualisiere(hz: Double, amplitude: Double) {
+        freq = min(Self.maxHz, max(Self.minHz, hz))
+        amp = min(1, max(0, amplitude))
+    }
+
+    private func gemeinsameStart() {
         guard !laeuft, UIApplication.shared.applicationState == .active else { return }
         startZeit = ProcessInfo.processInfo.systemUptime
         letztesSetzen = 0.0
@@ -44,11 +61,6 @@ final class Flackersteuerung: ObservableObject {
         laeuft = true
     }
 
-    func aktualisiere(hz: Double, amplitude: Double) {
-        freq = min(Self.maxHz, max(Self.minHz, hz))
-        amp = min(1, max(0, amplitude))
-    }
-
     fileprivate func takt() {
         guard UIApplication.shared.applicationState == .active else { stop(); return }
         guard ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else {
@@ -57,13 +69,17 @@ final class Flackersteuerung: ObservableObject {
             return
         }
         let jetzt = ProcessInfo.processInfo.systemUptime
-        // Torch-Updates drosseln (~40 Hz reicht für ≤12 Hz Flimmern)
         guard jetzt - letztesSetzen >= 1.0 / 40.0 else { return }
         letztesSetzen = jetzt
         let t = jetzt - startZeit
-        let welle = 0.5 - 0.5 * cos(2 * .pi * freq * t)
-        let pegel = welle * amp * min(Self.maxPegelLimit, max(0, maxPegel))
-        do { try lampe.setze(pegel) }
+        let pegel: Double
+        if let s = stetig {
+            pegel = s * maxPegel
+        } else {
+            let welle = 0.5 - 0.5 * cos(2 * .pi * freq * t)
+            pegel = welle * amp * maxPegel
+        }
+        do { try lampe.setze(min(pegel, Self.maxPegelLimit)) }
         catch {
             stop(); fehler?()
             hinweis = "Die Taschenlampe konnte nicht angesteuert werden."
@@ -73,6 +89,7 @@ final class Flackersteuerung: ObservableObject {
     func stop() {
         link?.invalidate(); link = nil; proxy = nil
         if laeuft { laeuft = false }
+        stetig = nil
         _ = lampe.aus()
     }
 

@@ -31,6 +31,7 @@ struct Start:View {
     @EnvironmentObject var buch:Buch
     @State private var hilfe=false
     @State private var flimmerDirekt=false
+    @State private var programmDirekt=false
     @State private var auswahl:Reise?
     @State private var tab=0
     @State private var reflexGeladen=false
@@ -67,6 +68,7 @@ struct Start:View {
         .onChange(of:phase){_,neu in if neu != .active {p.hintergrund()} }
         .sheet(isPresented:$hilfe){Hinweise()}
         .sheet(isPresented:$flimmerDirekt){FlimmerDirekt()}
+        .sheet(isPresented:$programmDirekt){ProgrammDirekt()}
         .sheet(item:$notiz){e in Notiz(e:e)}
         .fullScreenCover(isPresented:$voll){Wiedergabe()}
         .onChange(of:p.ergebnis){_,fertig in
@@ -128,6 +130,9 @@ struct Start:View {
             Image(systemName:"sun.horizon").font(.title2).foregroundStyle(jade)
             Text("Lichtzeit").font(.system(size:23,weight:.medium,design:.serif))
             Spacer()
+            Button { p.pause(); programmDirekt = true } label: {
+                Image(systemName: "rectangle.stack.fill").font(.title2).frame(width: 44, height: 44)
+            }.accessibilityLabel("Programme")
             Button { p.pause(); flimmerDirekt = true } label: {
                 Image(systemName: "flashlight.on.fill").font(.title2).frame(width: 44, height: 44)
             }.accessibilityLabel("LED-Flimmern direkt")
