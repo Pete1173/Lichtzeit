@@ -1,5 +1,8 @@
-// LED-Flimmern: Engine + Direktmodus.
-// 4–12 Hz · ≤ Dimmung.maximum · weiche Sinuswelle · Sofort-Aus.
+// ════════════════════════════════════════════════════════════════
+// Lichtzeit/FlimmerErweiterung.swift  ·  NEUE DATEI
+// LED-Flimmern: Engine + Direktmodus, einstellbare Helligkeit.
+// 4–12 Hz · weiche Sinuswelle · Sofort-Aus · Limit 10–100 %.
+// ════════════════════════════════════════════════════════════════
 import SwiftUI
 import AVFoundation
 import UIKit
@@ -8,14 +11,18 @@ import QuartzCore
 final class Flackersteuerung: ObservableObject {
     static let minHz = 4.0
     static let maxHz = 12.0          // 13–25 Hz bewusst nicht freigegeben
+    static let minPegel = 0.10
+    static let maxPegelLimit = 1.00
 
     @Published private(set) var laeuft = false
     @Published var hinweis: String?
+    @Published var maxPegel: Double = 0.5   // Standard: 50 %
 
     private let lampe: Lampe
     private var link: CADisplayLink?
     private var proxy: LinkProxy?
     private var startZeit = 0.0
+    private var letztesSetzen = 0.0
     private var freq = 8.0
     private var amp = 0.0
     var fehler: (() -> Void)?
@@ -25,8 +32,10 @@ final class Flackersteuerung: ObservableObject {
     func starte(hz: Double, amplitude: Double) {
         freq = min(Self.maxHz, max(Self.minHz, hz))
         amp = min(1, max(0, amplitude))
+        maxPegel = min(Self.maxPegelLimit, max(Self.minPegel, maxPegel))
         guard !laeuft, UIApplication.shared.applicationState == .active else { return }
         startZeit = ProcessInfo.processInfo.systemUptime
+        letztesSetzen = 0.0
         let p = LinkProxy(self)
         proxy = p
         let l = CADisplayLink(target: p, selector: #selector(LinkProxy.takt(_:)))
@@ -47,9 +56,13 @@ final class Flackersteuerung: ObservableObject {
             hinweis = "Das Gerät ist zu warm. Die Taschenlampe wurde abgeschaltet."
             return
         }
-        let t = ProcessInfo.processInfo.systemUptime - startZeit
+        let jetzt = ProcessInfo.processInfo.systemUptime
+        // Torch-Updates drosseln (~40 Hz reicht für ≤12 Hz Flimmern)
+        guard jetzt - letztesSetzen >= 1.0 / 40.0 else { return }
+        letztesSetzen = jetzt
+        let t = jetzt - startZeit
         let welle = 0.5 - 0.5 * cos(2 * .pi * freq * t)
-        let pegel = welle * amp * Dimmung.maximum
+        let pegel = welle * amp * min(Self.maxPegelLimit, max(0, maxPegel))
         do { try lampe.setze(pegel) }
         catch {
             stop(); fehler?()
@@ -80,9 +93,11 @@ struct FlimmerDirekt: View {
     @StateObject private var flacker = Flackersteuerung(Ruecklicht())
     @State private var hz = 8.0
     @State private var staerke = 0.6
+    @State private var maxPegel = 0.5
     @State private var dauerMin = 10
     @State private var verbleibend = 0.0
     @State private var startZeit: Date?
+    @State private var timer: Timer?
     @State private var vorherWach: Bool?
     @State private var warnung = false
 
@@ -111,7 +126,17 @@ struct FlimmerDirekt: View {
                         }
                         Slider(value: $staerke, in: 0.1...1)
                             .onChange(of: staerke) { _, _ in aktualisieren() }
-                        Text("Maximal ein Viertel der LED-Helligkeit").font(.caption2).foregroundStyle(nebel)
+                        Text("Relative Stärke innerhalb des gewählten LED-Limits").font(.caption2).foregroundStyle(nebel)
+
+                        HStack {
+                            Text("LED-Limit").font(.subheadline)
+                            Spacer()
+                            Text("\(Int(maxPegel * 100)) %").font(.subheadline.monospacedDigit()).foregroundStyle(jade)
+                        }
+                        Slider(value: $maxPegel, in: 0.1...1.0, step: 0.05)
+                            .onChange(of: maxPegel) { _, _ in aktualisieren() }
+                        Text("Je höher das Limit, desto heller und wärmer wird das Gerät. Bitte nicht auf offene Augen richten.")
+                            .font(.caption2).foregroundStyle(nebel)
 
                         HStack {
                             Text("Dauer").font(.subheadline)
@@ -157,7 +182,6 @@ struct FlimmerDirekt: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Schließen") { stop(); zu() } } }
             .onDisappear { stop() }
             .onChange(of: phase) { _, neu in if neu != .active { stop() } }
-            .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { _ in tick() }
             .alert("Flimmerlicht – einmalig bestätigen", isPresented: $warnung) {
                 Button("Abbrechen", role: .cancel) {}
                 Button("Verstanden, starten") { ack = true; begin() }
@@ -183,6 +207,7 @@ struct FlimmerDirekt: View {
     }
 
     private func aktualisieren() {
+        flacker.maxPegel = min(1.0, max(0.1, maxPegel))
         if flacker.laeuft { flacker.aktualisiere(hz: hz, amplitude: staerke) }
     }
 
@@ -194,20 +219,22 @@ struct FlimmerDirekt: View {
     private func begin() {
         vorherWach = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
+        flacker.maxPegel = min(1.0, max(0.1, maxPegel))
         flacker.starte(hz: hz, amplitude: staerke)
         startZeit = Date()
         verbleibend = Double(dauerMin * 60)
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in tick() }
     }
 
     private func tick() {
-        guard flacker.laeuft else { if startZeit != nil { stop() }; return }
-        guard let s = startZeit else { return }
+        guard flacker.laeuft, let s = startZeit else { stop(); return }
         let rest = Double(dauerMin * 60) - Date().timeIntervalSince(s)
         verbleibend = max(0, rest)
         if rest <= 0 { stop() }
     }
 
     private func stop() {
+        timer?.invalidate(); timer = nil
         flacker.stop()
         startZeit = nil
         if let w = vorherWach { UIApplication.shared.isIdleTimerDisabled = w; vorherWach = nil }

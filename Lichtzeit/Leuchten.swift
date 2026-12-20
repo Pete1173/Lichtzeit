@@ -257,47 +257,73 @@ struct Leuchten: View {
     }
 }
 
-struct Lichtauswahl:View {
-    @Binding var w:Lichtwahl
-    let hilfe:()->Void
-    var body:some View {
-        VStack(alignment:.leading,spacing:13) {
+struct Lichtauswahl: View {
+    @Binding var w: Lichtwahl
+    let hilfe: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
             HStack {
                 Text("Licht").font(.headline)
                 Spacer()
-                Button(action:hilfe){Image(systemName:"info.circle").frame(width:32,height:26)}.accessibilityLabel("Licht und Sicherheit")
+                Button(action: hilfe) { Image(systemName: "info.circle").frame(width: 32, height: 26) }
+                    .accessibilityLabel("Licht und Sicherheit")
             }
-            Picker("Lichtquelle",selection:$w.quelle){
-                ForEach(Quelle.allCases){q in Text(q.rawValue).tag(q)}
+            Picker("Lichtquelle", selection: $w.quelle) {
+                ForEach(Quelle.allCases) { q in Text(q.rawValue).tag(q) }
             }.pickerStyle(.segmented)
+
             if w.quelle != .aus {
                 HStack {
-                    Label("Verlauf",systemImage:w.verlauf.symbol).font(.subheadline)
+                    Label("Verlauf", systemImage: w.verlauf.symbol).font(.subheadline)
                     Spacer()
-                    Picker("Verlauf",selection:$w.verlauf){
-                        ForEach(Verlauf.allCases){v in Text(v.rawValue).tag(v)}
+                    Picker("Verlauf", selection: $w.verlauf) {
+                        ForEach(Verlauf.allCases) { v in Text(v.rawValue).tag(v) }
                     }.labelsHidden().fixedSize()
                 }
-                Text(w.verlauf.info).font(.footnote).foregroundStyle(nebel).fixedSize(horizontal:false,vertical:true)
+                Text(w.verlauf.info).font(.footnote).foregroundStyle(nebel).fixedSize(horizontal: false, vertical: true)
+
                 if w.quelle == .display {
                     HStack {
-                        Label("Muster",systemImage:w.muster.symbol).font(.subheadline)
+                        Label("Muster", systemImage: w.muster.symbol).font(.subheadline)
                         Spacer()
-                        Picker("Muster",selection:$w.muster){
-                            ForEach(Muster.allCases){m in Text(m.rawValue).tag(m)}
+                        Picker("Muster", selection: $w.muster) {
+                            ForEach(Muster.allCases) { m in Text(m.rawValue).tag(m) }
                         }.labelsHidden().fixedSize()
                     }
                     if w.muster != .aus {
-                        Text(w.muster.info).font(.footnote).foregroundStyle(nebel).fixedSize(horizontal:false,vertical:true)
+                        Text(w.muster.info).font(.footnote).foregroundStyle(nebel).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                HStack{
-                    Image(systemName:"sun.min")
-                    Slider(value:$w.staerke,in:0.2...1).accessibilityLabel("Lichtstärke")
-                    Image(systemName:"sun.max")
+
+                HStack {
+                    Image(systemName: "sun.min")
+                    Slider(value: $w.staerke, in: 0.2...1).accessibilityLabel("Lichtstärke")
+                    Image(systemName: "sun.max")
                 }.foregroundStyle(nebel)
+
                 if w.quelle == .led {
-                    Text("Rückseite zur Wand richten. Die LED ist weiß und wird nur gedimmt.").font(.footnote).foregroundStyle(jade)
+                    Toggle("Flimmern (Alpha-Bereich)", isOn: $w.flimmern)
+                    if w.flimmern {
+                        HStack {
+                            Text("\(Int(w.flimmerHz)) Hz").font(.subheadline.monospacedDigit()).frame(width: 52, alignment: .leading)
+                            Slider(value: $w.flimmerHz, in: 4...12, step: 1).accessibilityLabel("Flimmerfrequenz")
+                        }
+                        HStack {
+                            Text("LED-Limit").font(.subheadline)
+                            Spacer()
+                            Text("\(Int(w.flimmerMax * 100)) %").font(.subheadline.monospacedDigit()).foregroundStyle(jade)
+                        }
+                        Slider(value: $w.flimmerMax, in: 0.1...1.0, step: 0.05)
+                            .accessibilityLabel("Maximale LED-Helligkeit")
+                        Text("Nur 4–12 Hz, weiche Sinuswelle. Die Helligkeit folgt dem Verlauf und bleibt unterhalb des gewählten Limits.")
+                            .font(.footnote).foregroundStyle(nebel).fixedSize(horizontal: false, vertical: true)
+                        Text("Je höher das Limit, desto heller und wärmer wird das Gerät. Bitte nicht auf offene Augen richten.")
+                            .font(.footnote).foregroundStyle(nebel).fixedSize(horizontal: false, vertical: true)
+                        Text("Bei Epilepsie, Lichtempfindlichkeit oder lichtbedingter Migräne: Flimmern AUS lassen und „Nur Ton“ wählen.")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(jade).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text("Nur bei geschlossenen Augen, mit Abstand und diffusem Licht. Nie auf offene Augen oder andere Personen richten.")
+                        .font(.footnote).foregroundStyle(jade).fixedSize(horizontal: false, vertical: true)
                 }
                 Text("Bei Lichtempfindlichkeit „Nur Ton“ wählen.").font(.caption).foregroundStyle(nebel)
             } else {

@@ -101,18 +101,26 @@ enum Muster: String, CaseIterable, Identifiable {
     }
 }
 struct Lichtwahl {
-    var quelle:Quelle = .display
-    var verlauf:Verlauf
-    var muster:Muster = .aus
-    var staerke=0.58
-    var aktivesMuster:Muster { quelle == .display ? muster : .aus }
-    func anzeige(_ t:Double)->String {
-        let basis=verlauf.hinweis(t)
-        guard verlauf != .atem, aktivesMuster != .aus else {return basis}
-        return "\(basis) · \(aktivesMuster.rawValue)"
+    var quelle: Quelle = .display
+    var verlauf: Verlauf
+    var muster: Muster = .aus
+    var staerke = 0.58
+    var flimmern = false
+    var flimmerHz = 8.0
+    var flimmerMax = 0.5            // einstellbares LED-Limit, Standard 50 %
+
+    var aktivesMuster: Muster { quelle == .display ? muster : .aus }
+    var aktivesFlimmern: Bool { quelle == .led && flimmern }
+
+    func anzeige(_ t: Double) -> String {
+        var teile = [verlauf.hinweis(t)]
+        if aktivesMuster != .aus { teile.append(aktivesMuster.rawValue) }
+        if aktivesFlimmern { teile.append("Flimmern \(Int(flimmerHz)) Hz") }
+        return teile.joined(separator: " · ")
     }
-    func wert(_ t:Double,_ d:Double)->Double {
-        quelle == .aus ? 0 : verlauf.pegel(zeit:t,dauer:d)*min(1,max(0,staerke))
+
+    func wert(_ t: Double, _ d: Double) -> Double {
+        quelle == .aus ? 0 : verlauf.pegel(zeit: t, dauer: d) * min(1, max(0, staerke))
     }
 }
 

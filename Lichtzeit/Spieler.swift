@@ -11,6 +11,8 @@ struct Einstellen: View {
     @State var hoeren=false
     @AppStorage("favoriten") var sterne=0
     @State private var ledStart=false
+    @AppStorage("flimmerAck") private var flimmerAck = false
+    @State private var flimmerStart = false
     @Environment(\.scenePhase) private var phase
     var beginnen:(Wahl)->Void
     init(r:Reise, beginnen:@escaping(Wahl)->Void) {
@@ -78,11 +80,22 @@ struct Einstellen: View {
                     TextField("Dein Wunsch für diese Reise (optional)",text:$w.absicht,axis:.vertical).flaeche()
                 }.padding(20)
             }.scrollDismissesKeyboard(.interactively).nachthimmel()
-            .safeAreaInset(edge:.bottom){
+            .safeAreaInset(edge: .bottom) {
                 Button {
-                    stopProbe();if w.licht.quelle == .led {ledStart=true} else {beginnen(w)}
-                }label:{Label(startText+" · \(w.minuten) Min.",systemImage:"play.fill")}
-                .buttonStyle(Knopf()).padding(.horizontal,20).padding(.vertical,11).background(.ultraThinMaterial)
+                    stopProbe()
+                    if w.licht.quelle == .led {
+                        if w.licht.flimmern {
+                            if flimmerAck { beginnen(w) } else { flimmerStart = true }
+                        } else {
+                            ledStart = true
+                        }
+                    } else {
+                        beginnen(w)
+                    }
+                } label: {
+                    Label(startText + " · \(w.minuten) Min.", systemImage: "play.fill")
+                }
+                .buttonStyle(Knopf()).padding(.horizontal, 20).padding(.vertical, 11).background(.ultraThinMaterial)
             }
             .navigationTitle("Deine Reise").navigationBarTitleDisplayMode(.inline)
             .toolbar{
@@ -91,14 +104,21 @@ struct Einstellen: View {
             }
             .sheet(isPresented:$hilfe){Hinweise()}
             .onChange(of:w.klang){_,_ in stopProbe()}.onChange(of:w.mitStimme){_,_ in stopProbe()}
-            .onChange(of:phase){_,neu in if neu != .active { stopProbe(); ledStart=false }}
+            .onChange(of:phase){_,neu in if neu != .active { stopProbe(); ledStart=false; flimmerStart=false }}
             .onDisappear{stopProbe()}
-            .alert("LED auf eine Wand richten",isPresented:$ledStart){
-                Button("Abbrechen",role:.cancel){}
-                Button("Nur Ton"){w.licht.quelle = .aus;beginnen(w)}
-                Button("LED und Ton starten"){beginnen(w)}
+            .alert("LED auf eine Wand richten", isPresented: $ledStart) {
+                Button("Abbrechen", role: .cancel) {}
+                Button("Nur Ton") { w.licht.quelle = .aus; beginnen(w) }
+                Button("LED und Ton starten") { beginnen(w) }
             } message: {
                 Text("Nutze die hintere LED ausschließlich indirekt. Nie auf Augen oder andere Personen richten. Bei Lichtempfindlichkeit, Epilepsie oder durch Licht ausgelöster Migräne nur den Ton wählen. Bei Unwohlsein sofort abbrechen.")
+            }
+            .alert("Flimmerlicht – einmalig bestätigen", isPresented: $flimmerStart) {
+                Button("Abbrechen", role: .cancel) {}
+                Button("Nur Ton") { w.licht.quelle = .aus; beginnen(w) }
+                Button("Verstanden, starten") { flimmerAck = true; beginnen(w) }
+            } message: {
+                Text("Die LED flimmert mit \(Int(w.licht.flimmerHz)) Hz (4–12 Hz, gedimmt). Flackerlicht kann bei photosensibler Epilepsie Anfälle auslösen. Nicht nutzen bei Epilepsie, Lichtempfindlichkeit oder lichtbedingter Migräne. Nur bei geschlossenen Augen, mit Abstand, nie auf offene Augen oder andere Personen. Bei Unwohlsein sofort beenden. Kein Medizinprodukt.")
             }
         }
     }

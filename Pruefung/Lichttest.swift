@@ -37,8 +37,12 @@ import Foundation
         precondition(Lichtwahl(quelle:.display,verlauf:.bluete).muster == .aus)
         precondition(Lichtwahl(quelle:.display,verlauf:.bluete).aktivesMuster == .aus)
         precondition(Lichtwahl(quelle:.display,verlauf:.bluete,muster:.wandel).aktivesMuster == .wandel)
-        precondition(Lichtwahl(quelle:.display,verlauf:.atem,muster:.spirale).anzeige(1)=="Einatmen")
+        precondition(Lichtwahl(quelle:.display,verlauf:.atem).anzeige(1)=="Einatmen")
+        precondition(Lichtwahl(quelle:.display,verlauf:.atem,muster:.spirale).anzeige(1)=="Einatmen · Spirale")
         precondition(Lichtwahl(quelle:.display,verlauf:.bluete,muster:.spirale).anzeige(1)=="Farbreise · Spirale")
+        precondition(!Lichtwahl(quelle:.display,verlauf:.atem,flimmern:true).aktivesFlimmern)
+        precondition(Lichtwahl(quelle:.led,verlauf:.atem,flimmern:true,flimmerHz:8).aktivesFlimmern)
+        precondition(Lichtwahl(quelle:.led,verlauf:.atem,flimmern:true,flimmerHz:8).anzeige(1)=="Einatmen · Flimmern 8 Hz")
         for raum in Muster.allCases {
             var alt=raum.gewichte(zeit:0)
             for i in 0...600 {
