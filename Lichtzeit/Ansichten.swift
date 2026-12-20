@@ -30,6 +30,7 @@ struct Start:View {
     @EnvironmentObject var p:Klangraum
     @EnvironmentObject var buch:Buch
     @State private var hilfe=false
+    @State private var flimmern=false
     @State private var auswahl:Reise?
     @State private var tab=0
     @State private var reflexGeladen=false
@@ -65,6 +66,7 @@ struct Start:View {
         }
         .onChange(of:phase){_,neu in if neu != .active {p.hintergrund()} }
         .sheet(isPresented:$hilfe){Hinweise()}
+        .sheet(isPresented:$flimmern){FlimmerDirekt()}
         .sheet(item:$notiz){e in Notiz(e:e)}
         .fullScreenCover(isPresented:$voll){Wiedergabe()}
         .onChange(of:p.ergebnis){_,fertig in
@@ -154,6 +156,16 @@ struct Start:View {
                         VStack(alignment:.leading,spacing:4){
                             Text("Licht und Klang").font(.headline)
                             Text("Lichtverläufe, Sicherheit und Studien").font(.footnote).foregroundStyle(nebel)
+                        }
+                        Spacer();Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(nebel)
+                    }.padding(15).background(jade.opacity(0.08),in:RoundedRectangle(cornerRadius:19))
+                }.buttonStyle(.plain)
+                Button{flimmern=true}label:{
+                    HStack(spacing:13) {
+                        Image(systemName:"flashlight.on.fill").font(.title2).foregroundStyle(jade)
+                        VStack(alignment:.leading,spacing:4){
+                            Text("LED-Flimmern").font(.headline)
+                            Text("Direktmodus für die Taschenlampe (4–12 Hz)").font(.footnote).foregroundStyle(nebel)
                         }
                         Spacer();Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(nebel)
                     }.padding(15).background(jade.opacity(0.08),in:RoundedRectangle(cornerRadius:19))
