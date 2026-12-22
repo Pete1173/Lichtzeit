@@ -10,7 +10,7 @@ import QuartzCore
 
 final class Flackersteuerung: ObservableObject {
     static let minHz = 4.0
-    static let maxHz = 70.0          // 13–25 Hz bewusst nicht freigegeben
+    static let maxHz = 70.0          
     static let minPegel = 0.10
     static let maxPegelLimit = 1.00
 
