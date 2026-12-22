@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════
 // Lichtzeit/FlimmerErweiterung.swift  ·  NEUE DATEI
 // LED-Flimmern: Engine + Direktmodus, einstellbare Helligkeit.
-// 4–12 Hz · weiche Sinuswelle · Sofort-Aus · Limit 10–100 %.
+// 4–70 Hz · weiche Sinuswelle · Sofort-Aus · Limit 10–100 %.
 // ════════════════════════════════════════════════════════════════
 import SwiftUI
 import AVFoundation
@@ -10,7 +10,7 @@ import QuartzCore
 
 final class Flackersteuerung: ObservableObject {
     static let minHz = 4.0
-    static let maxHz = 12.0          // 13–25 Hz bewusst nicht freigegeben
+    static let maxHz = 70.0          // 13–25 Hz bewusst nicht freigegeben
     static let minPegel = 0.10
     static let maxPegelLimit = 1.00
 
